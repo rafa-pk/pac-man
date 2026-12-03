@@ -10,11 +10,17 @@ from src.game.scores import Scores
 MENU_STATES = ["game", "highscores", "instructions", "exit"]
 
 
-class Pacman: 
+class Pacman:
+    """The program: owns the window and runs one handler per screen."""
 
     def __init__(self, config_file: str) -> None:
+        """Load the config, open the window and run the main loop.
+
+        Args:
+            config_file: Path of the JSON configuration file.
+        """
         self.config = Parser.get_config(config_file)
-        
+
         pygame.init()
         sizes = pygame.display.get_desktop_sizes()
         width, height = sizes[0] if sizes else (1400, 800)
@@ -44,7 +50,11 @@ class Pacman:
 
     def _main_menu(self, events: list[pygame.event.Event],
                    dt: float) -> None:
+        """Main menu: choose an entry and open it.
 
+        UP/DOWN and the mouse choose an entry, ENTER and a click open it,
+        ESC closes the program.
+        """
         for event in events:
             if event.type == pygame.QUIT:
                 self.running = False
@@ -85,7 +95,7 @@ class Pacman:
 
     def _highscores(self, events: list[pygame.event.Event],
                     dt: float) -> None:
-
+        """High scores screen: show the top 10 until the player goes back."""
         for event in events:
             if event.type == pygame.QUIT:
                 self.running = False
@@ -96,7 +106,7 @@ class Pacman:
 
     def _instructions(self, events: list[pygame.event.Event],
                       dt: float) -> None:
-
+        """Instructions screen: show them until the player goes back."""
         for event in events:
             if event.type == pygame.QUIT:
                 self.running = False
@@ -106,17 +116,20 @@ class Pacman:
         self.gui.draw_instructions(self.config)
 
     def _game(self, events: list[pygame.event.Event], dt: float) -> None:
-    
+        """Run one frame of the game, starting a new one if none is active.
+
+        Once the game has finished, the end screen takes over.
+        """
         from src.game.gameplay import Gameplay
-        
+
         if not self.game_active:
             self.gameplay = Gameplay(self, self.config, self.scores, self.gui)
-            self.game_active = True 
+            self.game_active = True
         self.gameplay.update(events, dt)
         self.gameplay.draw()
         if self.finished:
             self.state = "game_end"
-            pygame.key.start_text_input()  # typed text for the name box
+            pygame.key.start_text_input()
 
     def _game_end(self, events: list[pygame.event.Event],
                   dt: float) -> None:
@@ -174,7 +187,7 @@ class Pacman:
     def _leave_game_end(self, state: str) -> None:
         """Close the end screen, ready for the next game, and open state."""
         pygame.key.stop_text_input()
-        self.finished = False  # else the next game would end at once
+        self.finished = False
         self.player_name = ""
         self.end_index = 0
         self.name_error = False
@@ -188,7 +201,7 @@ class Pacman:
             self.gameplay.relayout()
 
     def _run(self) -> None:
-
+        """Run the frames, each one going to the handler of the state."""
         program_states = {
             "main_menu": self._main_menu,
             "highscores": self._highscores,
@@ -216,18 +229,28 @@ class Pacman:
 
 
 def main() -> None:
-
+    """Check the arguments and start the game on the config file given."""
     args = sys.argv[1:]
-    if frozen():  # the downloadable app, usually started by a double-click
-        # older macOS versions add a -psn_... argument to a double-click
+    if frozen():
         args = [arg for arg in args if not arg.startswith("-psn")]
         if not args:
             args = [resource_path("config.json")]  # the one it carries
     if len(args) != 1 or not args[0].endswith(".json"):
         print("Error: Wrong arguments.\nUsage: python3 pac-man.py config.json")
         sys.exit(1)
-    else:
+    try:
         Pacman(args[0])
+    except ModuleNotFoundError as error:  # the maze package, most likely
+        _stop(f"{error}. Run 'make install' first.")
+    except Exception as error:  # last guard: never a traceback
+        _stop(f"the game stopped on an unexpected problem ({error}).")
+
+
+def _stop(message: str) -> None:
+    """Close the window, print the error on stderr and exit with 1."""
+    pygame.quit()
+    print(f"Error: {message}", file=sys.stderr)
+    sys.exit(1)
 
 
 if __name__ == "__main__":

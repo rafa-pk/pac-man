@@ -21,3 +21,8 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+# Unzipped from the wheel by make install: not our code to fix
+[[tool.mypy.overrides]]
+module = "mazegenerator.*"
+ignore_errors = true

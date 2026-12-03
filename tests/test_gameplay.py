@@ -5,10 +5,11 @@ from pathlib import Path
 import pygame
 import pytest
 
+from src.difficulty import chase_delay, ghost_speed, player_speed
 from src.game.gameplay import Gameplay
 from src.game.scores import Scores
 from src.gui import GUI
-from src.parser import Config
+from src.parser import MAX_LIVES, Config
 from src.mover import DIRECTIONS, can_move
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,15 +85,53 @@ def test_last_level_is_a_victory(gameplay: Gameplay, app: FakeApp) -> None:
 
 
 def test_ghosts_start_in_their_corners(gameplay: Gameplay) -> None:
-    """One ghost per corner, each a bit slower than Pac-Man."""
+    """One ghost per corner, at the speeds of level 1."""
     width, height = gameplay.level.dimensions
     blinky, pinky, inky, clyde = gameplay.level.ghosts
     assert (blinky.name, blinky.cell) == ("blinky", (width - 1, 0))
     assert (pinky.name, pinky.cell) == ("pinky", (0, 0))
     assert (inky.name, inky.cell) == ("inky", (width - 1, height - 1))
     assert (clyde.name, clyde.cell) == ("clyde", (0, height - 1))
+    assert gameplay.level.player.speed == pytest.approx(player_speed(0))
     for ghost in (blinky, pinky, inky, clyde):
-        assert ghost.speed == pytest.approx(0.9 * gameplay.level.player.speed)
+        assert ghost.speed == pytest.approx(ghost_speed(0))
+
+
+def test_ghosts_start_the_chase_one_by_one(gameplay: Gameplay) -> None:
+    """Blinky patrols 1 chase delay, Pinky 2, Inky 3, Clyde 4."""
+    delay = chase_delay(0)
+    assert [ghost.scatter_time for ghost in gameplay.level.ghosts] == \
+        pytest.approx([delay, 2 * delay, 3 * delay, 4 * delay])
+
+
+def test_ghosts_patrol_their_corners_then_chase(gameplay: Gameplay) -> None:
+    """A ghost moves at once, aiming at its corner, then at Pac-Man."""
+    blinky = gameplay.level.ghosts[0]
+    gameplay.update([], 0.1)
+    assert blinky.target == blinky.start_position
+    assert blinky.position != blinky.start_position  # no standing still
+    blinky.scatter_time = 0.0
+    gameplay.update([], 0)
+    assert blinky.target == gameplay.level.player.cell
+
+
+def test_each_level_has_its_own_difficulty(gameplay: Gameplay) -> None:
+    """A new level sets its own speeds and chase delay."""
+    gameplay._load_level(5)
+    assert gameplay.level.player.speed == pytest.approx(player_speed(5))
+    blinky = gameplay.level.ghosts[0]
+    assert blinky.speed == pytest.approx(ghost_speed(5))
+    assert blinky.scatter_time == pytest.approx(chase_delay(5))
+
+
+def test_ghosts_patrol_again_after_a_lost_life(gameplay: Gameplay) -> None:
+    """After a lost life, the ghosts patrol their corners again."""
+    for ghost in gameplay.level.ghosts:
+        ghost.scatter_time = 0.0
+    gameplay._lose_life()
+    delay = chase_delay(0)
+    assert [ghost.scatter_time for ghost in gameplay.level.ghosts] == \
+        pytest.approx([delay, 2 * delay, 3 * delay, 4 * delay])
 
 
 def test_a_ghost_catching_pacman_costs_a_life(gameplay: Gameplay) -> None:
@@ -408,7 +447,7 @@ def test_maze_left_edge_stays_put_across_levels(gameplay: Gameplay) -> None:
 
 
 CHEAT = key(pygame.K_c)
-INVINCIBLE, FREEZE, SKIP, RESUME = range(4)  # the cheat menu buttons
+INVINCIBLE, FREEZE, FAST, EXTRA_LIFE, SKIP, RESUME = range(6)  # cheat menu
 
 
 def cheat(gameplay: Gameplay, *indexes: int) -> None:
@@ -447,10 +486,10 @@ def test_keys_do_not_close_the_cheat_menu(gameplay: Gameplay, app: FakeApp,
     assert gameplay.menu == "cheat" and app.state == "game"
 
 
-def test_arrows_go_through_the_four_cheat_buttons(gameplay: Gameplay) -> None:
+def test_arrows_go_through_the_six_cheat_buttons(gameplay: Gameplay) -> None:
     """DOWN goes from INVINCIBLE to RESUME, then wraps back."""
     gameplay.update([CHEAT], 0)
-    for index in (1, 2, 3, 0):
+    for index in (1, 2, 3, 4, 5, 0):
         gameplay.update([key(pygame.K_DOWN)], 0)
         assert gameplay.menu_index == index
 
@@ -519,6 +558,23 @@ def test_a_frozen_ghost_is_still_dangerous(gameplay: Gameplay) -> None:
     assert gameplay.lives == 2
 
 
+def test_fast_pacman_moves_half_as_far_again(gameplay: Gameplay) -> None:
+    """With FAST PAC-MAN on, Pac-Man covers 1.5 times the distance."""
+    cheat(gameplay, FAST, RESUME)
+    move_pacman(gameplay)  # half a cell at the normal speed
+    assert gameplay.level.player.progress == pytest.approx(0.75)
+    cheat(gameplay, FAST)
+    assert not gameplay.fast
+
+
+def test_extra_life_adds_one_up_to_the_maximum(gameplay: Gameplay) -> None:
+    """Each click adds a life, the menu stays open; 9 lives at most."""
+    cheat(gameplay, EXTRA_LIFE)
+    assert (gameplay.lives, gameplay.menu) == (4, "cheat")
+    cheat(gameplay, *[EXTRA_LIFE] * 10)
+    assert gameplay.lives == MAX_LIVES
+
+
 def test_skip_level_loads_the_next_one(gameplay: Gameplay) -> None:
     """SKIP LEVEL starts the next level at once, menu closed."""
     gameplay.score = 50
@@ -538,9 +594,9 @@ def test_skipping_the_last_level_wins(gameplay: Gameplay,
 
 def test_cheats_last_across_levels(gameplay: Gameplay) -> None:
     """A cheat stays on in the next levels, until switched off."""
-    cheat(gameplay, INVINCIBLE, FREEZE, SKIP)
+    cheat(gameplay, INVINCIBLE, FREEZE, FAST, SKIP)
     assert gameplay.level_index == 1
-    assert gameplay.invincible and gameplay.ghosts_frozen
+    assert gameplay.invincible and gameplay.ghosts_frozen and gameplay.fast
 
 
 def test_cheat_menu_is_drawn_with_the_game_state(
@@ -557,4 +613,4 @@ def test_cheat_menu_is_drawn_with_the_game_state(
     monkeypatch.setattr(gameplay.gui, "draw_cheat", spy)
     cheat(gameplay, FREEZE)  # a click without hovering: 0 stays lit
     gameplay.draw()
-    assert drawn == [(0, 1234, 1, 2, 67.0, (False, True))]
+    assert drawn == [(0, 1234, 1, 2, 67.0, (False, True, False))]

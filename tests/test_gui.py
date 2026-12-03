@@ -328,10 +328,12 @@ def test_frame_of_non_square_levels(gui: GUI) -> None:
 def test_cheat_buttons_are_clickable(gui: GUI) -> None:
     """Each cheat button answers to a click on its centre only."""
     rects = gui.panel_rects("cheat")
-    assert len(rects) == 4
+    assert len(rects) == 6
     for index, rect in enumerate(rects):
         assert gui.panel_item_at("cheat", rect.center) == index
     assert gui.panel_item_at("cheat", (0, 0)) is None
+    for above, below in zip(rects, rects[1:]):
+        assert not above.colliderect(below)  # close, but never overlapping
 
 
 @pytest.mark.parametrize("size", [(1280, 720), (1440, 900), (1920, 1080)])
@@ -345,7 +347,7 @@ def test_cheat_menu_fits_usual_screens(gui: GUI,
     assert gui.panel_backgrounds["cheat"].get_size() == panel.size
     for rect in gui.panel_rects("cheat"):
         assert panel.contains(rect)
-    gui.draw_cheat(2, 92482298420, 10, 9, 600.0, (True, False))
+    gui.draw_cheat(2, 92482298420, 10, 9, 600.0, (True, False, True))
 
 
 def colors_on_line(gui: GUI, rect: pygame.Rect) -> set[tuple[int, ...]]:
@@ -358,8 +360,11 @@ def colors_on_line(gui: GUI, rect: pygame.Rect) -> set[tuple[int, ...]]:
 
 def test_toggles_show_on_in_green_and_off_in_red(gui: GUI) -> None:
     """INVINCIBLE ON is green, FREEZE GHOSTS OFF is red; actions none."""
-    gui.draw_cheat(0, 0, 1, 3, 90.0, (True, False))
-    invincible, freeze, skip, _ = gui.panel_rects("cheat")
+    gui.draw_cheat(0, 0, 1, 3, 90.0, (True, False, True))
+    invincible, freeze, fast, life, skip, _ = gui.panel_rects("cheat")
     assert CHEAT_ON_COLOR in colors_on_line(gui, invincible)
     assert GAME_OVER_COLOR in colors_on_line(gui, freeze)
-    assert not {CHEAT_ON_COLOR, GAME_OVER_COLOR} & colors_on_line(gui, skip)
+    assert CHEAT_ON_COLOR in colors_on_line(gui, fast)
+    for action in (life, skip):
+        assert not ({CHEAT_ON_COLOR, GAME_OVER_COLOR}
+                    & colors_on_line(gui, action))

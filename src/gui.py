@@ -29,8 +29,13 @@ PAUSE_ITEMS = ("RESUME", "MAIN MENU")
 PAUSE_HINT = "UP/DOWN or MOUSE: choose - ENTER or CLICK: select"
 CHEAT_TITLE = "MAKE US PASS!"
 CHEAT_HEADER = "CHEATING OPTIONS:"
-# The first two are toggles, shown ON or OFF; the others are actions.
-CHEAT_ITEMS = ("INVINCIBLE", "FREEZE GHOSTS", "SKIP LEVEL", "RESUME")
+# The first three are toggles, shown ON or OFF; the others are actions.
+CHEAT_ITEMS = ("INVINCIBLE", "FREEZE GHOSTS", "FAST PAC-MAN", "EXTRA LIFE",
+               "SKIP LEVEL", "RESUME")
+# Space between two stacked buttons, in tenths of the menu font height. The
+# cheat panel holds six: closer, they still fit a 720 px high screen.
+BUTTON_STEP = 22
+CHEAT_BUTTON_STEP = 18
 # What each panel over a frozen game holds: its title, the labels of its
 # rows, a header above its buttons (or None) and its buttons.
 PANELS = {
@@ -163,20 +168,28 @@ class GUI:
         """Return the y of the top of the logo on the main menu."""
         return self.height * 5 // 100
 
+    def _button_step(self, tenths: int = BUTTON_STEP) -> int:
+        """Return the pixels between the centres of two stacked buttons."""
+        return self.menu_font.get_height() * tenths // 10
+
     def _button_rects(self, labels: tuple[str, ...], centre_x: int,
-                      first_y: int) -> list[pygame.Rect]:
+                      first_y: int,
+                      tenths: int = BUTTON_STEP) -> list[pygame.Rect]:
         """Return the clickable areas of buttons stacked one under another.
 
         Args:
             labels: Text of each button, from top to bottom.
             centre_x: x of the centre of every button.
             first_y: y of the centre of the first button.
+            tenths: Space between two buttons (see BUTTON_STEP); the
+                areas never overlap, even when the buttons are close.
         """
-        step = self.menu_font.get_height() * 22 // 10
+        step = self._button_step(tenths)
         rects = []
         for index, label in enumerate(labels):
             text_w, text_h = self.menu_font.size(label)
-            rect = pygame.Rect(0, 0, text_w + 4 * text_h, 2 * text_h)
+            rect = pygame.Rect(0, 0, text_w + 4 * text_h,
+                               min(2 * text_h, step))
             rect.center = (centre_x, first_y + index * step)
             rects.append(rect)
         return rects
@@ -203,6 +216,11 @@ class GUI:
         """Tell whether pos is on the BACK button."""
         return self.back_rect().collidepoint(pos)
 
+    @staticmethod
+    def _panel_step(kind: str) -> int:
+        """Return the space between the buttons of a panel, in tenths."""
+        return CHEAT_BUTTON_STEP if kind == "cheat" else BUTTON_STEP
+
     def _panel_rows(self, kind: str) -> tuple[int, int, int, int, int]:
         """Return where the parts of a panel go, from its top.
 
@@ -220,8 +238,8 @@ class GUI:
         rows_y = pad * 3  # margin, title, gap
         header_y = rows_y + len(rows) * hud_h * 2
         buttons_y = header_y + menu_h * 2 + (hud_h if header else 0)
-        hint_y = (buttons_y + (len(items) - 1) * (menu_h * 22 // 10)
-                  + menu_h * 2)
+        hint_y = (buttons_y + (len(items) - 1)
+                  * self._button_step(self._panel_step(kind)) + menu_h * 2)
         # the taller cheat panel has a smaller bottom margin, so it still
         # fits a 720 px high screen
         bottom = (2 * pad if kind == "pause"
@@ -253,7 +271,8 @@ class GUI:
         """Return the clickable area of each button of a panel."""
         panel = self.panel_rect(kind)
         return self._button_rects(PANELS[kind][3], panel.centerx,
-                                  panel.top + self._panel_rows(kind)[2])
+                                  panel.top + self._panel_rows(kind)[2],
+                                  self._panel_step(kind))
 
     def panel_item_at(self, kind: str, pos: tuple[int, int]) -> int | None:
         """Return the index of the panel button under pos, or None."""
@@ -812,7 +831,8 @@ class GUI:
             lives: Lives left.
             time_left: Seconds left in the level.
             toggles: State of the first buttons (invincible, frozen
-                ghosts), each shown beside its button: ON or OFF.
+                ghosts, fast Pac-Man), each shown beside its button: ON
+                or OFF.
         """
         panel = self._draw_panel("cheat", selected,
                                  [str(score), str(level), str(lives),

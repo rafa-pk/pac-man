@@ -21,6 +21,8 @@ DIST = dist
 OS = $(shell uname -s | tr A-Z a-z)
 ARCH = $(shell uname -m)
 ZIP = $(APP)-$(OS)-$(ARCH).zip
+# controls, rules and configuration, shipped in the zip next to the app
+INSTRUCTIONS = INSTRUCTIONS.txt
 # app icons must be square: pacman.png is centred on a transparent square
 ICON_SIZE = 512
 
@@ -51,20 +53,23 @@ package: install
 		--workpath $(BUILD) --specpath $(BUILD) --distpath $(DIST) \
 		$(NAME)
 	rm -f $(DIST)/$(ZIP)
+	cp $(INSTRUCTIONS) $(DIST)/
 ifeq ($(OS),darwin)
-	cd $(DIST) && zip -qry $(ZIP) $(APP).app
+	cd $(DIST) && zip -qry $(ZIP) $(APP).app $(INSTRUCTIONS)
 else
-	cd $(DIST) && zip -qry $(ZIP) $(APP)
+	cd $(DIST) && zip -qry $(ZIP) $(APP) $(INSTRUCTIONS)
 endif
 	@echo Package ready: $(DIST)/$(ZIP)
 
+# flake8 skips .venv, the maze package and the builds: see .flake8
 lint:
-	uv run flake8 . --exclude=.venv,mazegenerator,$(BUILD),$(DIST)
-	uv run mypy . --ignore-missing-imports
+	uv run flake8 .
+	uv run mypy . --warn-return-any --warn-unused-ignores \
+		--ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 
 lint-strict:
-	uv run flake8 . --exclude=.venv,mazegenerator,$(BUILD),$(DIST)
-	uv run mypy --strict . --ignore-missing-imports
+	uv run flake8 .
+	uv run mypy . --strict
 
 clean:
 	rm -rf __pycache__/

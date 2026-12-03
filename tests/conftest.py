@@ -14,6 +14,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 def write_config(tmp_path: Path) -> Callable[[str], str]:
     """Return a function that writes a config file and gives back its path."""
     def write(content: str) -> str:
+        """Write content as config.json and return its path."""
         path = tmp_path / "config.json"
         path.write_text(content, encoding="utf-8")
         return str(path)

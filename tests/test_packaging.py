@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 
-from src import constants
 from src.constants import (APP_NAME, FONT, LOGO, frozen, resource_path,
                            user_data_path)
 
@@ -52,7 +51,7 @@ def test_resources_inside_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_user_data_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
                           platform: str, folder: str) -> None:
     """The app keeps the scores in the user's data folder."""
-    monkeypatch.setattr(constants.sys, "platform", platform)
+    monkeypatch.setattr(sys, "platform", platform)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     assert user_data_path("data/leaderboard.json") == str(

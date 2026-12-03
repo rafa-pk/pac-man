@@ -105,7 +105,7 @@ def test_wrong_type_uses_the_default(write_config: WriteConfig,
 
 
 @pytest.mark.parametrize("key, value, expected", [
-    ("lives", 1, 3),
+    ("lives", 0, 1),
     ("lives", 100, 9),
     ("pacgum", 0, 1),
     ("points_per_pacgum", -5, 0),
@@ -124,8 +124,15 @@ def test_out_of_range_is_clamped(write_config: WriteConfig, capsys: Capture,
 
 def test_one_bad_key_keeps_the_others(write_config: WriteConfig) -> None:
     """An invalid value only affects its own key."""
-    config = Parser.get_config(write_config('{"lives": 1, "seed": 7}'))
-    assert (config.lives, config.seed) == (3, 7)
+    config = Parser.get_config(write_config('{"lives": 0, "seed": 7}'))
+    assert (config.lives, config.seed) == (1, 7)
+
+
+def test_a_single_life_is_allowed(write_config: WriteConfig,
+                                  capsys: Capture) -> None:
+    """One life is a valid game, handy to test the game over quickly."""
+    assert Parser.get_config(write_config('{"lives": 1}')).lives == 1
+    assert '"lives"' not in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("value, expected", [

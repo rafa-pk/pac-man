@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import ErrorDetails
 
 MIN_LEVELS = 10
+MAX_LIVES = 9  # also the most the EXTRA LIFE cheat gives
 # (width, height) of the default levels: the same as the shipped config.json.
 DEFAULT_LEVELS = [(15, 15), (10, 10), (5, 5), (20, 20), (25, 25),
                   (18, 18), (42, 42), (15, 15), (20, 20), (42, 42)]
@@ -41,7 +42,7 @@ class Config(BaseModel):
     highscore_filename: str = Field(
         default="data/leaderboard.json", strict=True, pattern=r"\.json$")
     levels: list[LevelSize] = Field(default_factory=default_levels)
-    lives: int = Field(default=3, strict=True, ge=3, le=9)
+    lives: int = Field(default=3, strict=True, ge=1, le=MAX_LIVES)
     pacgum: int = Field(default=42, strict=True, ge=1)
     points_per_pacgum: int = Field(default=10, strict=True, ge=0, le=10_000)
     points_per_super_pacgum: int = Field(

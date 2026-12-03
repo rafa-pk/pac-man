@@ -1,22 +1,15 @@
 """Pac-Man: moved by the keyboard along the corridors."""
 import math
 
+from src.difficulty import player_speed
 from src.mover import OPPOSITE, Mover, can_move, neighbour
-
-BASE_SPEED = 4.0  # cells per second on the first level
-SPEED_PER_LEVEL = 0.2  # added for each following level
-
-
-def level_speed(index: int) -> float:
-    """Return the player speed on the level at position index (0 = first)."""
-    return BASE_SPEED + SPEED_PER_LEVEL * index
 
 
 class Player(Mover):
     """Pac-Man: goes where the keyboard says and never crosses a wall."""
 
     def __init__(self, start_position: tuple[int, int],
-                 speed: float = BASE_SPEED) -> None:
+                 speed: float = player_speed(0)) -> None:
         """Create the player, standing still on its starting cell.
 
         Args:

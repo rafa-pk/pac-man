@@ -6,14 +6,15 @@ import pytest
 from src.game.level import Level
 from src.parser import Config, LevelSize
 from src.mover import DIRECTIONS, can_move
-from src.player import BASE_SPEED, Player, level_speed
+from src.difficulty import player_speed
+from src.player import Player
 
 # Three cells in a row, open between them. Walls: 13 = top + bottom + left,
 # 5 = top + bottom, 7 = top + bottom + right.
 CORRIDOR = [[13, 5, 7]]
 # L-shaped path (0, 0) -> (1, 0) -> (1, 1); the cell (0, 1) is closed (15).
 ELBOW = [[13, 3], [15, 14]]
-STEP = 1 / BASE_SPEED  # time to cross one cell at the default speed
+STEP = 1 / player_speed(0)  # time to cross one cell at the default speed
 MOVES = {(dx, dy): name for name, (dx, dy, _) in DIRECTIONS.items()}
 
 
@@ -85,12 +86,6 @@ def test_player_never_crosses_a_wall() -> None:
             assert can_move(level.maze, before, MOVES[move])
             visited.add(player.cell)
     assert len(visited) > 10
-
-
-def test_speed_grows_with_the_levels() -> None:
-    """4 cells/s on level 1, then 0.2 more on each level."""
-    assert level_speed(0) == BASE_SPEED == 4.0
-    assert level_speed(9) == pytest.approx(5.8)
 
 
 def test_facing_keeps_the_last_movement() -> None:

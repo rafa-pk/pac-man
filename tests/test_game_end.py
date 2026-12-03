@@ -1,5 +1,6 @@
 """Tests for the end screen of pac-man.py: name input and saved score."""
 import importlib
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,28 @@ def key(code: int) -> pygame.event.Event:
 def click(pos: tuple[int, int]) -> pygame.event.Event:
     """Return the event of a left click at pos."""
     return pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos)
+
+
+@pytest.mark.parametrize("error, message", [
+    (RuntimeError("boom"), "unexpected problem (boom)."),
+    (ModuleNotFoundError("No module named 'mazegenerator'"),
+     "Run 'make install' first."),
+])
+def test_an_error_while_playing_ends_cleanly(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        error: Exception, message: str) -> None:
+    """Whatever goes wrong, one line on stderr and exit code 1."""
+    def broken(self: Any, config_file: str) -> None:
+        """Stand for a game that fails while running."""
+        raise error
+    monkeypatch.setattr(pacman_module.Pacman, "__init__", broken)
+    monkeypatch.setattr(sys, "argv", ["pac-man.py", "config.json"])
+    with pytest.raises(SystemExit) as stop:
+        pacman_module.main()
+    assert stop.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error: ") and message in err
+    assert "Traceback" not in err
 
 
 def test_game_over_opens_the_end_screen(app: Any) -> None:

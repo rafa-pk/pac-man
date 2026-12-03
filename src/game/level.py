@@ -9,16 +9,26 @@ RANDOM_SEED = 0
 
 
 class Level:
+    """One maze with its pacgums, its player and its ghosts."""
 
     def __init__(self, size: LevelSize, config: Config, seed: int) -> None:
+        """Generate the maze and place everything on it.
 
+        Args:
+            size: Size of the maze, in cells.
+            config: The validated configuration.
+            seed: Seed of the maze package; RANDOM_SEED for a random maze.
+        """
         self.dimensions = (size.width, size.height)
         self.seed = seed
         self.config = config
         self.generator = self._generate()
         self.maze = self.generator.maze
-        self.corners = [(0, 0), (self.dimensions[0] - 1, 0), (0, self.dimensions[1] - 1), (self.dimensions[0] - 1, self.dimensions[1] - 1)]
-        self.logo = [(x, y) for y, row in enumerate(self.maze) for x, cell in enumerate(row) if cell == 15]
+        self.corners = [(0, 0), (self.dimensions[0] - 1, 0),
+                        (0, self.dimensions[1] - 1),
+                        (self.dimensions[0] - 1, self.dimensions[1] - 1)]
+        self.logo = [(x, y) for y, row in enumerate(self.maze)
+                     for x, cell in enumerate(row) if cell == 15]
         self.player_start = self._find_maze_center()
         self.pacgums = self._place_pacgums(config.pacgum)
         self.available_pacgums = set(self.pacgums)
@@ -58,9 +68,13 @@ class Level:
             sys.exit(1)
 
     def _place_pacgums(self, pacgums: int) -> set[tuple[int, int]]:
+        """Spread pacgums evenly over the free cells and return their cells.
 
+        Corners, "42" cells and the player's start get none. If there are
+        fewer free cells than pacgums, the count is reduced and reported.
+        """
         excluded = {*self.corners, *self.logo, self.player_start}
-        
+
         candidates = [
             (x, y)
             for y in range(self.dimensions[1])

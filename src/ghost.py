@@ -1,11 +1,11 @@
 """The ghosts: at each crossing, they take the shortest way to a target."""
 import random
 
+from src.difficulty import ghost_speed
 from src.mover import DIRECTIONS, OPPOSITE, Mover, can_move, neighbour
 from src.pathfinding import distances_from
-from src.player import BASE_SPEED, Player
+from src.player import Player
 
-GHOST_SPEED_RATIO = 0.9  # ghosts move at 90 % of Pac-Man's speed
 # Order used to break ties between equally good ways, as in the arcade game.
 PRIORITY = ("up", "left", "down", "right")
 FRIGHT_TIME = 6.0  # seconds a super-pacgum makes the ghosts edible
@@ -20,13 +20,15 @@ class Ghost(Mover):
     At each crossing it takes the way whose next cell is the closest to the
     target, distances being counted along the corridors (breadth-first
     search). It never turns back on its own, except in a dead end.
+    At the start of a level and after a lost life, it first patrols
+    around its corner for a while (scatter_time), then chases Pac-Man.
     After a super-pacgum it is edible for a while: it runs away instead,
     at half speed. Once eaten, only its eyes are left: they go back to its
     corner, where the ghost revives.
     """
 
     def __init__(self, name: str, corner: tuple[int, int],
-                 speed: float = GHOST_SPEED_RATIO * BASE_SPEED) -> None:
+                 speed: float = ghost_speed(0)) -> None:
         """Create a ghost waiting in its corner.
 
         Args:
@@ -40,11 +42,17 @@ class Ghost(Mover):
         self.fright_time = 0.0  # seconds left as an edible ghost
         self.eaten = False  # eaten: only its eyes are left, going home
         self.respawn_time = 0.0  # seconds left before an eaten one revives
+        self.scatter_time = 0.0  # seconds left patrolling its corner
 
     @property
     def edible(self) -> bool:
         """Tell whether Pac-Man can eat the ghost (after a super-pacgum)."""
         return self.fright_time > 0
+
+    @property
+    def scattering(self) -> bool:
+        """Tell whether the ghost still patrols its corner, not chasing."""
+        return self.scatter_time > 0
 
     @property
     def home(self) -> bool:
@@ -62,14 +70,22 @@ class Ghost(Mover):
         """Aim at Pac-Man, to run away from it (see choose_direction)."""
         self.target = player.cell
 
+    def scatter(self) -> None:
+        """Aim at its own corner: as it never turns back, it circles
+        around it instead of stopping there."""
+        self.target = self.start_position
+
     def frighten(self) -> None:
         """Become edible for FRIGHT_TIME seconds, unless already eaten."""
         if not self.eaten:
             self.fright_time = FRIGHT_TIME
 
     def get_eaten(self) -> None:
-        """Turn into eyes that go back to the corner, out of the game."""
-        self.fright_time = 0.0
+        """Turn into eyes that go back to the corner, out of the game.
+
+        Its patrol is over: once revived, it chases at once.
+        """
+        self.fright_time = self.scatter_time = 0.0
         self.eaten = True
         self.respawn_time = RESPAWN_DELAY
         self.target = self.start_position
@@ -82,7 +98,7 @@ class Ghost(Mover):
 
     def update(self, maze: list[list[int]],
                dt: float) -> list[tuple[int, int]]:
-        """Count down the fright or the time away, then move.
+        """Count down the fright, the patrol or the time away, then move.
 
         An edible ghost moves at half speed. The eyes of an eaten one go
         back to its corner at EYES_SPEED_RATIO times its speed and wait
@@ -96,6 +112,7 @@ class Ghost(Mover):
                 return []
             return super().update(maze, dt * EYES_SPEED_RATIO)
         self.fright_time = max(0.0, self.fright_time - dt)
+        self.scatter_time = max(0.0, self.scatter_time - dt)
         if self.edible:
             dt *= FRIGHT_SPEED_RATIO  # half the time: half the way
         return super().update(maze, dt)
@@ -154,7 +171,7 @@ class Inky(Ghost):
     """Inky is unpredictable: at many crossings it takes a random way."""
 
     def __init__(self, name: str, corner: tuple[int, int],
-                 speed: float = GHOST_SPEED_RATIO * BASE_SPEED) -> None:
+                 speed: float = ghost_speed(0)) -> None:
         """Create Inky with its own random generator.
 
         Not the random module: the maze package reseeds it with the fixed
@@ -166,9 +183,10 @@ class Inky(Ghost):
     def choose_direction(self, maze: list[list[int]]) -> str | None:
         """Take a random way INKY_RANDOMNESS of the time, else chase.
 
-        An edible ghost runs away and eaten eyes go home: never at random.
+        An edible ghost runs away, eaten eyes go home and a scattering
+        ghost patrols its corner: never at random.
         """
-        if (self.edible or self.eaten
+        if (self.edible or self.eaten or self.scattering
                 or self.rng.random() >= INKY_RANDOMNESS):
             return super().choose_direction(maze)
         ways = self.open_ways(maze)
@@ -185,7 +203,7 @@ class Clyde(Ghost):
     """Clyde wanders: at each crossing it heads for a new random cell."""
 
     def __init__(self, name: str, corner: tuple[int, int],
-                 speed: float = GHOST_SPEED_RATIO * BASE_SPEED) -> None:
+                 speed: float = ghost_speed(0)) -> None:
         """Create Clyde with its own random generator.
 
         Not the random module: the maze package reseeds it with the fixed
@@ -203,10 +221,11 @@ class Clyde(Ghost):
         way there; in a corridor, keep going to the same target.
 
         A crossing is a cell with more than one way forward. An edible
-        ghost runs away and eaten eyes go home: never a random target.
-        Closed "42" cells are never drawn, since no way leads into them.
+        ghost runs away, eaten eyes go home and a scattering ghost
+        patrols its corner: never a random target. Closed "42" cells are
+        never drawn, since no way leads into them.
         """
-        if (not self.edible and not self.eaten
+        if (not self.edible and not self.eaten and not self.scattering
                 and len(self.open_ways(maze)) > 1):
             self.target = self.rng.choice(free_cells(maze))
         return super().choose_direction(maze)

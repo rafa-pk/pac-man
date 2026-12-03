@@ -3,6 +3,7 @@ import random
 
 import pytest
 
+from src.difficulty import ghost_speed
 from src.game.level import Level
 from src.ghost import (FRIGHT_TIME, RESPAWN_DELAY, Clyde, Ghost, Inky, Pinky,
                        free_cells)
@@ -18,9 +19,9 @@ CORRIDOR = [[13, 5, 5, 5, 5, 5, 7]]
 OPEN = [[9, 1, 3], [8, 0, 2], [12, 4, 6]]
 
 
-def test_default_speed_is_90_percent_of_pacman() -> None:
-    """Ghosts are a bit slower than Pac-Man."""
-    assert Ghost("blinky", (0, 0)).speed == pytest.approx(3.6)
+def test_default_speed_is_the_one_of_level_1() -> None:
+    """Without a speed given, a ghost moves as on level 1."""
+    assert Ghost("blinky", (0, 0)).speed == pytest.approx(ghost_speed(0))
 
 
 def test_follows_the_corridors_not_the_straight_line() -> None:
@@ -178,9 +179,9 @@ def test_eaten_eyes_go_home_and_wait() -> None:
     ghost.frighten()
     ghost.get_eaten()
     assert ghost.eaten and not ghost.edible
-    ghost.update(CORRIDOR, 1.0)  # 5 cells: only at twice 3.6 cells/s
+    ghost.update(CORRIDOR, 2.0)  # 5 cells: under 2 s at twice its speed
     assert ghost.home and ghost.eaten  # home, but still waiting
-    ghost.update(CORRIDOR, RESPAWN_DELAY - 1.0)
+    ghost.update(CORRIDOR, RESPAWN_DELAY - 2.0)
     assert ghost.home and not ghost.eaten
 
 
@@ -192,6 +193,53 @@ def test_eyes_revive_only_once_home() -> None:
     ghost.respawn_time = 0.1  # almost over, but far from home
     ghost.update(CORRIDOR, 0.2)
     assert ghost.eaten and not ghost.home
+
+
+def test_a_scattering_ghost_aims_at_its_corner_and_moves() -> None:
+    """Patrolling its corner, the ghost doesn't stand still on it."""
+    ghost = Ghost("blinky", (0, 0))
+    ghost.scatter_time = 1.0
+    ghost.scatter()
+    assert ghost.target == (0, 0)
+    ghost.update(RING, 0.5)
+    assert ghost.position != (0.0, 0.0)
+
+
+def test_the_patrol_ends_after_scatter_time() -> None:
+    """scatter_time runs down with the frames, like the fright."""
+    ghost = Ghost("blinky", (0, 0))
+    ghost.scatter_time = 1.0
+    ghost.update(RING, 0.6)
+    assert ghost.scattering
+    ghost.update(RING, 0.6)
+    assert not ghost.scattering
+
+
+def test_getting_eaten_ends_the_patrol() -> None:
+    """Once revived, an eaten ghost chases at once."""
+    ghost = Ghost("blinky", (0, 0))
+    ghost.scatter_time = 10.0
+    ghost.get_eaten()
+    assert not ghost.scattering
+
+
+def test_scattering_inky_patrols_instead_of_wandering(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Even when always random, a scattering Inky heads for its corner."""
+    monkeypatch.setattr("src.ghost.INKY_RANDOMNESS", 1.0)
+    inky = Inky("inky", (2, 1))
+    inky.cell, inky.scatter_time = (1, 1), 1.0
+    inky.scatter()
+    assert inky_choices(inky, OPEN, "right") == {"right"}
+
+
+def test_scattering_clyde_draws_no_random_target() -> None:
+    """At a crossing, a scattering Clyde keeps its corner as target."""
+    clyde = Clyde("clyde", (0, 0))
+    clyde.cell, clyde.scatter_time = (1, 1), 1.0
+    clyde.scatter()
+    clyde.choose_direction(OPEN)  # (1, 1) of OPEN: four ways out
+    assert clyde.target == (0, 0)
 
 
 def test_touches_means_less_than_half_a_cell() -> None:

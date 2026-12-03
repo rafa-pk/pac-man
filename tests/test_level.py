@@ -46,6 +46,7 @@ def test_generator_failure_stops_cleanly(
         capsys: pytest.CaptureFixture[str]) -> None:
     """If the external package crashes, the game stops with a message."""
     def broken(**kwargs: object) -> None:
+        """Stand in for the maze package, always failing."""
         raise RuntimeError("boom")
 
     monkeypatch.setattr(level_module, "MazeGenerator", broken)
